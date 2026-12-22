@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expense Splitter</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1f4d46;--paper:#fff;--ink:#17221f;--soft:#e8efed;--go:#f2c14e;--owe:#b23a48;--get:#1d7a55}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Bricolage Grotesque",system-ui,sans-serif}
+main{max-width:56rem;margin:auto;padding:1rem;display:grid;gap:1.5rem;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));align-items:start}
+header{grid-column:1/-1;color:#fff}h1{margin:.5rem 0 0;font-size:2.4rem}h2{font-size:1.1rem;margin:1.2rem 0 .5rem}
+section{background:var(--paper);padding:.2rem 1.2rem 1.4rem}
+#receipt{-webkit-mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/16px 100%;mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/16px 100%;padding-bottom:2rem}
+form{display:grid;gap:.5rem}.row{display:flex;gap:.5rem}.row>:first-child{flex:1;min-width:0}
+input,select,button{font:inherit;padding:.55rem;border:1px solid #9aaba6;border-radius:4px;background:#fff;color:var(--ink)}
+button{background:var(--go);border-color:var(--go);font-weight:700;cursor:pointer}
+label.p{display:grid;grid-template-columns:auto 1fr 7rem;gap:.5rem;align-items:center}
+ul{list-style:none;padding:0;margin:0}li{display:flex;justify-content:space-between;gap:1rem;padding:.4rem 0;border-bottom:1px dashed #bccac6}
+.get{color:var(--get)}.owe{color:var(--owe)}
+#msg{grid-column:1/-1;background:#fde8ea;color:var(--owe);padding:.7rem;margin:0}
+[hidden]{display:none!important}
+</style>
+<main>
+<header><h1>Expense Splitter</h1><p>Record who paid. See who pays whom.</p></header>
+<p id="msg" role="alert" hidden></p>
+<section>
+  <h2>Group</h2>
+  <form id="newGroup" class="row"><input id="gName" placeholder="New group name" aria-label="New group name" required><button>Create group</button></form>
+  <p><select id="group" aria-label="Choose group" style="width:100%"></select></p>
+  <div id="inGroup" hidden>
+    <h2>Members</h2>
+    <form id="newMember" class="row"><input id="mName" placeholder="Name" aria-label="Member name" required><button>Add member</button></form>
+    <p id="members"></p>
+    <h2>New expense</h2>
+    <form id="newExpense">
+      <input id="desc" placeholder="What was it for?" aria-label="Description">
+      <input id="amount" type="number" step="0.01" min="0.01" placeholder="Amount" aria-label="Amount" required>
+      <select id="payer" aria-label="Paid by"></select>
+      <select id="type" aria-label="Split type"><option value="equal">Split equally</option><option value="percentage">Split by percentage</option><option value="exact">Split by exact amounts</option></select>
+      <div id="people"></div>
+      <button>Add expense</button>
+    </form>
+  </div>
+</section>
+<section id="receipt" hidden>
+  <h2>Who pays whom</h2><ul id="settle"></ul>
+  <h2>Balances</h2><ul id="balances"></ul>
+  <h2>Expenses</h2><ul id="expenses"></ul>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let groups = [], gid = null;
+async function api(url, body) {
+  const r = await fetch(url, body && {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error);
+  return data;
+}
+function el(tag, text, cls) { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; }
+function list(id, rows, empty) {
+  $(id).replaceChildren(...(rows.length ? rows : [[empty, ""]]).map(([a, b, c]) => {
+    const li = el("li", ""); li.append(el("span", a), el("strong", b, c)); return li;
+  }));
+}
+function people(names) {
+  $("people").replaceChildren(...names.map(name => {
+    const row = el("label", "", "p"), box = el("input", ""), val = el("input", "");
+    box.type = "checkbox"; box.checked = true; box.value = name;
+    val.type = "number"; val.step = "0.01"; val.min = "0"; val.setAttribute("aria-label", "Share of " + name);
+    val.hidden = $("type").value === "equal";
+    val.placeholder = $("type").value === "percentage" ? "%" : "amount";
+    row.append(box, el("span", name), val); return row;
+  }));
+}
+async function load() {
+  groups = await api("/groups");
+  if (!groups.some(g => g.id === gid)) gid = groups.length ? groups[groups.length - 1].id : null;
+  $("group").replaceChildren(...groups.map(g => new Option(g.name, g.id, false, g.id === gid)));
+  $("group").hidden = !groups.length;
+  const group = groups.find(g => g.id === gid);
+  $("inGroup").hidden = $("receipt").hidden = !group;
+  if (!group) return;
+  $("members").textContent = group.members.join(", ") || "Add at least two people.";
+  $("payer").replaceChildren(...group.members.map(n => new Option("Paid by " + n, n)));
+  people(group.members);
+  const base = "/groups/" + gid;
+  const [s, b, ex] = await Promise.all(["/settle", "/balance", "/expenses"].map(p => api(base + p)));
+  list("settle", s.payments.map(p => [`${p.from} pays ${p.to}`, p.amount.toFixed(2)]), "Nothing to settle.");
+  list("balances", Object.entries(b.balances).map(([n, v]) => [n, (v > 0 ? "+" : "") + v.toFixed(2), v < 0 ? "owe" : v > 0 ? "get" : ""]), "No members yet.");
+  list("expenses", ex.map(e => [`${e.description || "Expense"} (paid by ${e.paid_by})`, e.amount.toFixed(2)]), "No expenses yet.");
+}
+async function run(action) {
+  $("msg").hidden = true;
+  try { await action(); await load(); }
+  catch (e) { $("msg").textContent = e.message; $("msg").hidden = false; }
+}
+function onSubmit(id, action) {
+  $(id).addEventListener("submit", ev => { ev.preventDefault(); run(async () => { await action(); ev.target.reset(); }); });
+}
+onSubmit("newGroup", async () => { gid = (await api("/groups", {name:$("gName").value})).id; });
+onSubmit("newMember", () => api(`/groups/${gid}/members`, {name:$("mName").value}));
+onSubmit("newExpense", () => {
+  const rows = [...$("people").children].filter(r => r.firstChild.checked);
+  const body = {paid_by:$("payer").value, amount:$("amount").value, description:$("desc").value,
+    split_type:$("type").value, participants:rows.map(r => r.firstChild.value)};
+  if (body.split_type !== "equal") body.details = Object.fromEntries(rows.map(r => [r.firstChild.value, r.lastChild.value || 0]));
+  return api(`/groups/${gid}/expenses`, body);
+});
+$("group").onchange = () => run(() => { gid = Number($("group").value); });
+$("type").onchange = () => people([...$("people").children].map(r => r.firstChild.value));
+run(() => {});
+</script>
+</html>
