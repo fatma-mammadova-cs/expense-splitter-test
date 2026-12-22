@@ -10,6 +10,9 @@ flowchart LR
     Service --> Models[Models<br/>src/models.py]
     Service --> Settlement[Settle-up<br/>src/settlement.py]
     Service --> Storage[Singleton storage<br/>src/storage.py]
+    Routes --> Auth[Accounts<br/>src/auth.py]
+    Auth --> Storage
+    Storage --> DB[(Database)]
 ```
 
 ## UML class diagram
@@ -62,7 +65,7 @@ classDiagram
     }
     class Storage {
         <<singleton>>
-        +groups
+        +engine
         +clear()
     }
     ExpenseService --> Storage
@@ -93,7 +96,7 @@ sequenceDiagram
 |---------|-------|-----|
 | **Strategy** | `src/splits.py` | Equal, percentage and exact splits are interchangeable algorithms behind one interface. A new split type needs a new class only. |
 | **Factory** | `src/factory.py` | Turns a string such as `"equal"` into the right strategy, so the service does not depend on concrete classes. |
-| **Singleton** | `src/storage.py` | All services share one storage object, so they always see the same data. |
+| **Singleton** | `src/storage.py` | All services share one database engine and its connection pool. |
 
 ## Money handling
 Amounts use `Decimal` rounded to 2 places, never `float`, so cents are not lost.

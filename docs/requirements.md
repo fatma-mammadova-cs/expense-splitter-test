@@ -13,6 +13,9 @@ Let a group of friends record shared expenses and see who owes whom.
 7. As a user, I get **clear error messages** when I enter invalid data.
 8. As a user, I can **see who should pay whom** so that we can settle all debts.
 
+9. As a user, I can **register and log in** so that only I can see my groups.
+10. As a user, I can **sign in with my Google account** so that I need no new password.
+
 ## Functional requirements
 | ID | Requirement |
 |----|-------------|
@@ -26,6 +29,9 @@ Let a group of friends record shared expenses and see who owes whom.
 | F8 | `GET /health` returns status ok (used for monitoring) |
 | F9 | Suggest payments that bring all balances to zero |
 
+| F10 | Register, log in and log out; a user can access only their own groups |
+| F11 | Sign in with Google; the first sign-in creates the account |
+
 ## Validation rules
 - Group name and member name cannot be empty.
 - Amount must be a number greater than zero.
@@ -35,4 +41,5 @@ Let a group of friends record shared expenses and see who owes whom.
 ## Non-functional requirements
 - Runs on `0.0.0.0:5000` (Docker and Render).
 - Automated tests run on every push (CI) and the app is built and deployed automatically (CD).
-- Data is stored in memory (it resets when the app restarts). This keeps the project simple.
+- Data is stored in a database (SQLite locally, PostgreSQL on a server).
+- Only password hashes are stored.

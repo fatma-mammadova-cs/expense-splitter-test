@@ -52,5 +52,5 @@ def test_settle_unknown_group_returns_404(client):
 
 def test_storage_is_a_singleton(client):
     assert Storage() is Storage()
-    ExpenseService().create_group("Trip")
-    assert [g.name for g in ExpenseService().list_groups()] == ["Trip"]
+    ExpenseService().create_group(1, "Trip")
+    assert [g.name for g in ExpenseService().list_groups(1)] == ["Trip"]

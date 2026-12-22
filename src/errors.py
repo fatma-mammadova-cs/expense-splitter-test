@@ -17,3 +17,9 @@ class NotFoundError(ExpenseSplitterError):
     """The requested group or object does not exist (HTTP 404)."""
 
     status_code = 404
+
+
+class AuthError(ExpenseSplitterError):
+    """The user is not logged in or the password is wrong (HTTP 401)."""
+
+    status_code = 401

@@ -24,7 +24,13 @@ ul{list-style:none;padding:0;margin:0}li{display:flex;justify-content:space-betw
 <main>
 <header><h1>Expense Splitter</h1><p>Record who paid. See who pays whom.</p></header>
 <p id="msg" role="alert" hidden></p>
-<section>
+<section id="auth" hidden>
+  <h2>Log in or create an account</h2>
+  <form id="login"><input id="user" placeholder="Username" aria-label="Username" autocomplete="username" required><input id="pass" type="password" placeholder="Password (8+ characters)" aria-label="Password" autocomplete="current-password" required><button value="login">Log in</button><button value="register">Create account</button></form>
+  <div id="google" style="margin-top:1rem"></div>
+</section>
+<section id="app" hidden>
+  <p><span id="who"></span> <button id="logout" type="button">Log out</button></p>
   <h2>Group</h2>
   <form id="newGroup" class="row"><input id="gName" placeholder="New group name" aria-label="New group name" required><button>Create group</button></form>
   <p><select id="group" aria-label="Choose group" style="width:100%"></select></p>
@@ -74,7 +80,15 @@ function people(names) {
     row.append(box, el("span", name), val); return row;
   }));
 }
+function showLogin(yes) {
+  $("auth").hidden = !yes; $("app").hidden = yes;
+  if (yes) { $("receipt").hidden = true; gid = null; }
+}
 async function load() {
+  const me = await fetch("/me");
+  if (me.status === 401) return showLogin(true);
+  showLogin(false);
+  $("who").textContent = "Signed in as " + (await me.json()).username;
   groups = await api("/groups");
   if (!groups.some(g => g.id === gid)) gid = groups.length ? groups[groups.length - 1].id : null;
   $("group").replaceChildren(...groups.map(g => new Option(g.name, g.id, false, g.id === gid)));
@@ -108,8 +122,26 @@ onSubmit("newExpense", () => {
   if (body.split_type !== "equal") body.details = Object.fromEntries(rows.map(r => [r.firstChild.value, r.lastChild.value || 0]));
   return api(`/groups/${gid}/expenses`, body);
 });
+$("login").addEventListener("submit", ev => {
+  ev.preventDefault();
+  run(async () => { await api("/" + ev.submitter.value, {username:$("user").value, password:$("pass").value}); ev.target.reset(); });
+});
+$("logout").onclick = () => run(() => api("/logout", {}));
 $("group").onchange = () => run(() => { gid = Number($("group").value); });
 $("type").onchange = () => people([...$("people").children].map(r => r.firstChild.value));
+async function setupGoogle() {
+  const {google_client_id} = await api("/config");
+  if (!google_client_id) return;
+  const script = document.createElement("script");
+  script.src = "https://accounts.google.com/gsi/client";
+  script.onload = () => {
+    google.accounts.id.initialize({client_id: google_client_id,
+      callback: ({credential}) => run(() => api("/login/google", {credential}))});
+    google.accounts.id.renderButton($("google"), {theme: "outline", size: "large", text: "continue_with"});
+  };
+  document.head.append(script);
+}
+setupGoogle();
 run(() => {});
 </script>
 </html>
